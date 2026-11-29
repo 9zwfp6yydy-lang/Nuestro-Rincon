@@ -3777,12 +3777,17 @@
     avisoTurno(p, esMiTurno);
     var vientoTxt = e.viento > 0 ? '💨 Viento a favor: +' + e.viento : e.viento < 0 ? '💨 Viento en contra: ' + e.viento : '🍃 Sin viento';
     var html = tituloJuego(p, e, '🪨 David y Goliat') +
-      '<p>Goliat está a <strong>' + G.GOLIAT_DISTANCIA + ' pasos</strong>. El tiro llega a <strong>6 + tu fuerza</strong>, ajustado por la piedra y el viento. ¡Justo en la frente = 50 pts!</p>' +
-      '<p style="font-size:1.3rem;text-align:center"><strong>Tiro ' + Math.min(e.ronda || 1, G.GOLIAT_RONDAS) + ' de ' + G.GOLIAT_RONDAS + '</strong> · ' + vientoTxt + '</p>' +
+      '<p>Goliat está a <strong>' + G.GOLIAT_DISTANCIA + ' pasos</strong>. Cada tiro llega a <strong>6 + tu fuerza + la piedra + el viento de ese tiro</strong>. ¡Justo en la frente = 50 pts!</p>' +
+      '<p style="font-size:1.3rem;text-align:center"><strong>Tiro ' + Math.min(e.ronda || 1, G.GOLIAT_RONDAS) + ' de ' + G.GOLIAT_RONDAS + '</strong> · Viento de este tiro: ' + vientoTxt + '</p>' +
       marcadorPuntos(e, ' pts');
     if (e.ultimoTiro) {
-      html += '<p class="subtitulo">Último tiro de ' + escapar(nombreDe(e.ultimoTiro.jugador)) + ': cayó a ' + e.ultimoTiro.impacto +
-        ' pasos (' + (e.ultimoTiro.error === 0 ? '🎯 ¡EN LA FRENTE!' : 'a ' + e.ultimoTiro.error + ' de la frente') + ') → ' + e.ultimoTiro.puntos + ' pts</p>';
+      var uT = e.ultimoTiro;
+      html += '<p class="subtitulo">Último tiro de ' + escapar(nombreDe(uT.jugador)) + ': cayó a ' + uT.impacto +
+        ' pasos (' + (uT.error === 0 ? '🎯 ¡EN LA FRENTE!' : 'a ' + uT.error + ' de la frente') + ') → ' + uT.puntos + ' pts</p>';
+      if (typeof uT.vientoEfecto === 'number') {
+        var sgT = function (n) { return (n > 0 ? '+' : '') + n; };
+        html += '<p class="subtitulo">La cuenta de ese tiro: 6 + fuerza ' + uT.fuerza + ' + piedra ' + sgT(uT.ajuste || 0) + ' + viento ' + sgT(uT.vientoEfecto) + ' = <strong>' + uT.impacto + ' pasos</strong></p>';
+      }
     }
     if (e.evento) html += '<p class="subtitulo">' + escapar(e.evento) + '</p>';
     if (e.terminado) {
@@ -3795,6 +3800,7 @@
       });
       html += '</div><p><strong>Fuerza: <span id="goliat-fuerza-txt">' + goliatFuerza + '</span> 💪</strong></p>' +
         '<input type="range" id="goliat-fuerza" min="1" max="10" step="1" value="' + goliatFuerza + '" style="width:100%">' +
+        '<p id="goliat-cuenta" class="subtitulo"></p>' +
         '<div class="botones-juego"><button class="btn-principal" id="goliat-lanzar">🪨 ¡Lanzar!</button></div>';
     } else {
       html += '<p>Turno de ' + emojiDe(e.jugadores[e.turno]) + ' <strong>' + escapar(nombreDe(e.jugadores[e.turno])) + '</strong>…</p>';
@@ -3804,10 +3810,20 @@
       b.addEventListener('click', function () { goliatPiedra = b.dataset.piedra; renderGoliat(p); });
     });
     var desl = $('#goliat-fuerza');
+    function pintaCuentaGoliat() {
+      var c = $('#goliat-cuenta'); if (!c) return;
+      var pdSel = G.piedraGoliat(goliatPiedra);
+      var ajSel = pdSel ? pdSel.ajuste : 0;
+      var vE = (e.viento || 0) * (pdSel ? pdSel.vientoMult : 1);
+      var sgC = function (n) { return (n > 0 ? '+' : '') + n; };
+      c.innerHTML = 'Tu cuenta: 6 + fuerza ' + goliatFuerza + ' + piedra ' + sgC(ajSel) + ' = <strong>' + (6 + goliatFuerza + ajSel) + ' pasos</strong>, y el viento de este tiro la empuja <strong>' + sgC(vE) + '</strong> con esta piedra. La frente está a ' + G.GOLIAT_DISTANCIA + '.';
+    }
     if (desl) desl.addEventListener('input', function () {
       goliatFuerza = Number(desl.value);
       var t = $('#goliat-fuerza-txt'); if (t) t.textContent = goliatFuerza;
+      pintaCuentaGoliat();
     });
+    pintaCuentaGoliat();
     var bl2 = $('#goliat-lanzar');
     if (bl2) bl2.addEventListener('click', function () {
       try { guardarConPuntos(p, e, G.lanzarGoliat(e, miIdx, goliatPiedra, goliatFuerza)); Fun.sonido('pop'); }

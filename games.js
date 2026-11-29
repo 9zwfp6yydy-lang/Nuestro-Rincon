@@ -3777,9 +3777,9 @@
      piedra. Mientras más cerca de la frente, más puntos. 3 tiros cada
      uno: el mejor puntero gana. */
   var PIEDRAS_GOLIAT = [
-    { id: 'chica', icono: '🪨', nombre: 'Piedra chica', ajuste: 1, vientoMult: 2, nota: 'Vuela lejos, pero el viento la mueve MUCHO' },
-    { id: 'mediana', icono: '🪨', nombre: 'Piedra mediana', ajuste: 0, vientoMult: 1, nota: 'Equilibrada: el viento la mueve normal' },
-    { id: 'grande', icono: '🪨', nombre: 'Piedra grande', ajuste: -1, vientoMult: 0, nota: 'Pesa mucho: el viento ni la mueve, pero cae más cerca' }
+    { id: 'chica', icono: '🪨', nombre: 'Piedra chica', ajuste: 1, vientoMult: 2, nota: '+1 paso, pero el viento la empuja el DOBLE' },
+    { id: 'mediana', icono: '🪨', nombre: 'Piedra mediana', ajuste: 0, vientoMult: 1, nota: 'Sin ajuste: el viento la empuja normal' },
+    { id: 'grande', icono: '🪨', nombre: 'Piedra grande', ajuste: -1, vientoMult: 0, nota: '−1 paso, pero el viento NO la mueve' }
   ];
   var GOLIAT_DISTANCIA = 12;
   var GOLIAT_RONDAS = 3;
@@ -3813,7 +3813,8 @@
     var r = rng || Math.random;
     var uid = estado.jugadores[jugadorIdx];
     var puntajes = conMapa(estado, 'puntajes', 0);
-    var impacto = 6 + fuerza + piedra.ajuste + (estado.viento || 0) * piedra.vientoMult;
+    var vientoEfecto = (estado.viento || 0) * piedra.vientoMult;
+    var impacto = 6 + fuerza + piedra.ajuste + vientoEfecto;
     var error = Math.abs(impacto - GOLIAT_DISTANCIA);
     var pts = error < PUNTOS_GOLIAT.length ? PUNTOS_GOLIAT[error] : 0;
     puntajes[uid] += pts;
@@ -3826,7 +3827,7 @@
     var rondaNueva = (estado.ronda || 1) + (turnoNuevo === 0 ? 1 : 0);
     var cambios = {
       puntajes: puntajes, evento: evento,
-      ultimoTiro: { jugador: uid, piedra: piedraId, fuerza: fuerza, impacto: impacto, error: error, puntos: pts },
+      ultimoTiro: { jugador: uid, piedra: piedraId, fuerza: fuerza, ajuste: piedra.ajuste, viento: estado.viento || 0, vientoEfecto: vientoEfecto, impacto: impacto, error: error, puntos: pts },
       viento: vientoGoliat(r), turno: turnoNuevo, ronda: Math.min(rondaNueva, GOLIAT_RONDAS)
     };
     if (rondaNueva > GOLIAT_RONDAS) {
