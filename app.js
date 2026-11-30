@@ -1014,7 +1014,7 @@
     blanco: { icono: '🎯', nombre: 'Tiro al Blanco', tope: 3 },
     granja: { icono: '🌻', nombre: 'Granja de Monedas', tope: 3 },
     arena: { icono: '🥊', nombre: 'Arena de Pelea', tope: 3 },
-    pista: { icono: '🏎️', nombre: 'Gran Premio', tope: 3 }
+    pista: { icono: '🏎️', nombre: 'Gran Premio 3D', tope: 3 }
   };
 
   /* ----- v3.4: los juegos POR CATEGORÍAS, en barras que se deslizan -----
