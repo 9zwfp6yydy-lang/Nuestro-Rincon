@@ -338,6 +338,10 @@
       transmitir(sesion);
     }
     if (sesion.inicioEn && !sesion.terminado && Date.now() < sesion.inicioEn) pintarLobby(sesion);
+    // v3.10.1: al arrancar la acción, la cuenta atrás sale del lobby
+    // (antes el «¡Prepárense…!» se quedaba fijo toda la partida).
+    if (sesion.inicioEn && !sesion.terminado && Date.now() >= sesion.inicioEn &&
+        sesion.refLobby && sesion.refLobby.innerHTML) sesion.refLobby.innerHTML = '';
   }
   function transmitir(sesion) {
     var yo = miEntidad(sesion);
