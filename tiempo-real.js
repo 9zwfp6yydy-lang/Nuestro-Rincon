@@ -215,24 +215,24 @@
         '<button type="button" class="rt-btn rt-golpe" data-rt="puno">👊<small>Puño</small></button>' +
         '<button type="button" class="rt-btn rt-golpe" data-rt="patada">🦵<small>Patada</small></button>' +
         '<button type="button" class="rt-btn" data-rt="bloqueo">🛡️<small>Bloqueo</small></button>'
-      : '<button type="button" class="rt-btn" data-rt="arriba">▲<small>Carril</small></button>' +
-        '<button type="button" class="rt-btn" data-rt="abajo">▼<small>Carril</small></button>' +
+      : '<button type="button" class="rt-btn" data-rt="arriba">◀<small>Carril</small></button>' +
+        '<button type="button" class="rt-btn" data-rt="abajo">▶<small>Carril</small></button>' +
         '<button type="button" class="rt-btn rt-golpe" data-rt="acelerar">🚀<small>¡ACELERAR!</small></button>' +
         '<button type="button" class="rt-btn" data-rt="freno">🛑<small>Freno</small></button>';
     sesion.zona.innerHTML =
       '<div class="rt-caja">' +
-      '<h3>' + (esArena ? '🥊 Arena de Pelea' : '🏎️ Gran Premio') + '</h3>' +
+      '<h3>' + (esArena ? '🥊 Arena de Pelea' : '🏎️ Gran Premio 3D') + '</h3>' +
       '<p class="subtitulo">' + (esArena
         ? 'Pelea en vivo para 3: puño rápido 👊, patada fuerte 🦵 y bloqueo 🛡️. ¡Sin sangre, solo estrellas! 💥'
-        : 'Carrera en vivo para 3: mantén pulsado 🚀 ACELERAR, cambia de carril para esquivar el tráfico y llega a los ' + (G().PISTA_META || 1200) + ' m.') + '</p>' +
+        : 'Carrera 3D en vivo para 3: vas detrás de tu auto, mantén pulsado 🚀 ACELERAR, cambia de carril ◀ ▶ para esquivar el tráfico y llega a los ' + (G().PISTA_META || 1200) + ' m.') + '</p>' +
       '<div class="rt-lobby"></div>' +
       '<div class="rt-hud"></div>' +
-      '<canvas class="rt-canvas" width="900" height="' + (esArena ? 420 : 360) + '"></canvas>' +
+      '<canvas class="rt-canvas" width="900" height="420"></canvas>' +
       '<div class="rt-aviso aviso oculto"></div>' +
       '<div class="rt-controles">' + controles + '</div>' +
       '<p class="subtitulo rt-ayuda">' + (esArena
         ? 'En computadora: flechas o A/D para moverte, W/↑ saltar, J puño, K patada, L bloquear.'
-        : 'En computadora: ↑/↓ (o W/S) cambian de carril, mantén ESPACIO para acelerar y B para frenar.') + '</p>' +
+        : 'En computadora: ◀ ▶ (o ↑ ↓) cambian de carril, mantén ESPACIO para acelerar y B para frenar.') + '</p>' +
       '</div>';
     sesion.canvas = sesion.zona.querySelector('.rt-canvas');
     sesion.g2d = sesion.canvas.getContext('2d');
@@ -304,8 +304,8 @@
       var k = (ev.key || '').toLowerCase();
       sesion.teclas[k] = true;
       if (sesion.tipo === 'pista') {
-        if (k === 'arrowup' || k === 'w') moverCarril(sesion, -1);
-        if (k === 'arrowdown' || k === 's') moverCarril(sesion, 1);
+        if (k === 'arrowup' || k === 'w' || k === 'arrowleft' || k === 'a') moverCarril(sesion, -1);
+        if (k === 'arrowdown' || k === 's' || k === 'arrowright' || k === 'd') moverCarril(sesion, 1);
       } else {
         if (k === 'arrowup' || k === 'w' || k === ' ') saltar(sesion);
         if (k === 'j') atacar(sesion, 'puno');
@@ -740,72 +740,196 @@
     c.closePath();
   }
 
-  var CARRILES_Y = [86, 178, 270];
+  /* ==================== GRAN PREMIO 3D (v3.10) ====================
+     Vista en perspectiva (pseudo-3D): la carretera se estrecha hacia
+     el horizonte y cada auto se proyecta desde su distancia real con
+     prof(d) = 60/(d+60): a 0 m llena la pantalla, a 60 m va a la
+     mitad, a 240 m se ve lejos. La lógica de la carrera (tickPista,
+     choques, tráfico por semilla, red) NO cambia: solo el dibujo. */
+  var GP_HORIZONTE = 148;
+  function profGP(d) { return 60 / (Math.max(0, d) + 60); }
+  function ySueloGP(d, H) { return GP_HORIZONTE + (H - GP_HORIZONTE) * profGP(d); }
+  function anchoGP(d) { return 36 + 880 * profGP(d); }
+  function xCarrilGP(d, carrilSuave) { return 450 + (carrilSuave - 1) * anchoGP(d) * 0.30; }
+  function quadGP(c, x1, y1, x2, y2, x3, y3, x4, y4) {
+    c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.lineTo(x3, y3); c.lineTo(x4, y4); c.closePath(); c.fill();
+  }
+
   function dibujarPista(sesion, c, ahora) {
-    var W = 900, H = 360;
-    c.fillStyle = '#9adcff'; c.fillRect(0, 0, W, 44);
-    c.fillStyle = '#57b96a'; c.fillRect(0, 44, W, 26);
-    c.fillStyle = '#3c4658'; c.fillRect(0, 70, W, 262);
-    c.fillStyle = '#57b96a'; c.fillRect(0, 332, W, 28);
+    var W = 900, H = 420;
     var yo = miEntidad(sesion);
     var miDist = yo ? yo.distancia : 0;
-    // Líneas de carril que se mueven con MI avance.
-    c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 4; c.setLineDash([26, 30]);
-    c.lineDashOffset = -((miDist * 4) % 56);
-    [132, 224].forEach(function (y) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); });
-    c.setLineDash([]);
-    // Meta
     var meta = G().PISTA_META || 1200;
-    var metaX = 450 + (meta - miDist) * 3;
-    if (metaX > -30 && metaX < W + 30) {
-      c.fillStyle = '#fff';
-      for (var f = 0; f < 10; f++) for (var col = 0; col < 2; col++) {
-        if ((f + col) % 2 === 0) c.fillRect(metaX + col * 12, 70 + f * 26, 12, 26);
-      }
-      c.fillStyle = '#20304a'; c.font = 'bold 16px system-ui'; c.textAlign = 'center';
-      c.fillText('🏁 META', metaX + 12, 60);
-    }
     var tSeg = sesion.inicioEn ? Math.max(0, (Date.now() - sesion.inicioEn) / 1000) : 0;
-    // Tráfico (posición relativa a mi auto)
+    // Cielo, sol y nubes que se mueven despacio.
+    var cielo = c.createLinearGradient(0, 0, 0, GP_HORIZONTE);
+    cielo.addColorStop(0, '#6ec1ff'); cielo.addColorStop(1, '#dff6ff');
+    c.fillStyle = cielo; c.fillRect(0, 0, W, GP_HORIZONTE);
+    c.fillStyle = '#ffd94d';
+    c.beginPath(); c.arc(772, 50, 26, 0, 7); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.92)';
+    var nubeOff = ahora / 90;
+    [[140, 38, 30], [430, 24, 22], [660, 56, 26]].forEach(function (n, i) {
+      var nx = (n[0] + nubeOff * (0.3 + i * 0.15)) % 1050 - 75;
+      c.beginPath(); c.ellipse(nx, n[1], n[2] * 1.7, n[2] * 0.62, 0, 0, 7); c.fill();
+    });
+    // Montañas al fondo.
+    c.fillStyle = '#a8c6e8';
+    c.beginPath();
+    c.moveTo(0, GP_HORIZONTE); c.lineTo(120, 92); c.lineTo(250, GP_HORIZONTE);
+    c.lineTo(390, 104); c.lineTo(520, GP_HORIZONTE); c.lineTo(680, 88);
+    c.lineTo(810, GP_HORIZONTE); c.lineTo(900, 110); c.lineTo(900, GP_HORIZONTE);
+    c.closePath(); c.fill();
+    // Suelo base (los tramos lo repintan por bandas).
+    c.fillStyle = '#79bd72'; c.fillRect(0, GP_HORIZONTE, W, H - GP_HORIZONTE);
+
+    // Tramos de 25 m, de lejos a cerca: campo, bordillos, asfalto,
+    // rayas de carril y palmeras/cactus que dan la sensación de velocidad.
+    var tramo = 25;
+    var inicio = Math.floor(miDist / tramo) * tramo;
+    for (var w = inicio + tramo * 14; w >= inicio; w -= tramo) {
+      var dLejos = Math.max(0, w + tramo - miDist), dCerca = Math.max(0, w - miDist);
+      var yL = ySueloGP(dLejos, H), yC = ySueloGP(dCerca, H);
+      var nTramo = Math.round(w / tramo);
+      var par = ((nTramo % 2) + 2) % 2 === 0;
+      c.fillStyle = par ? '#79bd72' : '#6cb266';
+      c.fillRect(0, yL, W, yC - yL + 1);
+      var aL = anchoGP(dLejos) / 2, aC = anchoGP(dCerca) / 2;
+      c.fillStyle = par ? '#e84c4c' : '#ffffff';
+      quadGP(c, 450 - aL * 1.10, yL, 450 - aL, yL, 450 - aC, yC, 450 - aC * 1.10, yC);
+      quadGP(c, 450 + aL, yL, 450 + aL * 1.10, yL, 450 + aC * 1.10, yC, 450 + aC, yC);
+      c.fillStyle = par ? '#454e60' : '#414959';
+      quadGP(c, 450 - aL, yL, 450 + aL, yL, 450 + aC, yC, 450 - aC, yC);
+      if (par) {
+        c.fillStyle = 'rgba(255,255,255,.85)';
+        [-0.15, 0.15].forEach(function (f) {
+          var eL = f * anchoGP(dLejos), eC = f * anchoGP(dCerca);
+          var gL = Math.max(1.2, 5 * profGP(dLejos)), gC = Math.max(1.2, 5 * profGP(dCerca));
+          quadGP(c, 450 + eL - gL / 2, yL, 450 + eL + gL / 2, yL, 450 + eC + gC / 2, yC, 450 + eC - gC / 2, yC);
+        });
+      }
+      if (nTramo % 2 === 0) {
+        [-1, 1].forEach(function (lado) {
+          var tam = 120 * profGP(dCerca);
+          if (tam > 7) {
+            c.font = tam + 'px system-ui'; c.textAlign = 'center';
+            c.fillText(((nTramo + (lado > 0 ? 1 : 0)) % 3 === 0) ? '🌵' : '🌴',
+              450 + lado * anchoGP(dCerca) * 0.68, ySueloGP(dCerca, H) + tam * 0.25);
+          }
+        });
+      }
+    }
+
+    // La meta: arco a cuadros sobre la carretera cuando se acerca.
+    var dMeta = meta - miDist;
+    if (dMeta > 0 && dMeta < 320) {
+      var yM = ySueloGP(dMeta, H), aM = anchoGP(dMeta) / 2, sM = profGP(dMeta);
+      var alto = 130 * sM;
+      c.fillStyle = '#20304a';
+      c.fillRect(450 - aM - 8 * sM, yM - alto, Math.max(2, 8 * sM), alto);
+      c.fillRect(450 + aM, yM - alto, Math.max(2, 8 * sM), alto);
+      var filas = 3, cols = 12, cw = (aM * 2) / cols, ch = alto * 0.24 / filas;
+      for (var f2 = 0; f2 < filas; f2++) for (var c2 = 0; c2 < cols; c2++) {
+        c.fillStyle = (f2 + c2) % 2 === 0 ? '#ffffff' : '#20304a';
+        c.fillRect(450 - aM + c2 * cw, yM - alto + f2 * ch, cw + 0.5, ch + 0.5);
+      }
+      c.fillStyle = '#20304a';
+      c.font = 'bold ' + Math.max(9, 26 * sM) + 'px system-ui'; c.textAlign = 'center';
+      c.fillText('🏁 META', 450, yM - alto - 6 * sM);
+    }
+
+    // Autos visibles (tráfico + rivales), de lejos a cerca.
+    var visibles = [];
     (sesion.trafico || []).forEach(function (auto) {
-      var distAuto = auto.distancia + auto.velocidad * tSeg;
-      var x = 450 + (distAuto - miDist) * 3;
-      if (x < -70 || x > W + 70) return;
-      dibujarAuto(c, x, CARRILES_Y[auto.carril], '#9aa5b1', '🚗', ahora, 0.85);
+      var d = auto.distancia + auto.velocidad * tSeg - miDist;
+      if (d < -12 || d > 320) return;
+      visibles.push({ d: Math.max(0, d), carril: auto.carril, color: '#9aa5b1', emoji: '🚗', nombre: null });
     });
-    // Corredores: mi auto fijo en el centro; los demás, relativos a mí.
     sesion.participantes.forEach(function (p) {
-      var x = p.id === sesion.yoId ? 450 : 450 + (p.distancia - miDist) * 3;
-      if (x < -80 || x > W + 80) return;
-      dibujarAuto(c, x, CARRILES_Y[Math.round(p.carrilSuave)], p.color, p.emoji, ahora, 1);
-      c.font = 'bold 14px system-ui'; c.textAlign = 'center'; c.fillStyle = '#fff';
-      c.fillText(p.nombre.replace('🤖 ', ''), x, CARRILES_Y[Math.round(p.carrilSuave)] - 40);
+      if (p.id === sesion.yoId) return;
+      var d = p.distancia - miDist;
+      if (d < -12 || d > 320) return;
+      visibles.push({ d: Math.max(0, d), carril: p.carrilSuave, color: p.color, emoji: p.emoji, nombre: p.nombre });
     });
+    visibles.sort(function (a, b) { return b.d - a.d; });
+    visibles.forEach(function (v) {
+      dibujarAuto3D(c, xCarrilGP(v.d, v.carril), ySueloGP(v.d, H), profGP(v.d), v.color, v.emoji, v.nombre);
+    });
+    // Mi auto: desde atrás, grande, abajo.
+    if (yo) dibujarMiAuto3D(c, xCarrilGP(4, yo.carrilSuave), H - 2, yo, ahora);
+    // Velocímetro.
+    if (yo) {
+      c.fillStyle = 'rgba(20,26,40,.55)';
+      redondeado(c, W - 172, H - 54, 160, 42, 10); c.fill();
+      c.fillStyle = '#fff'; c.font = 'bold 22px system-ui'; c.textAlign = 'center';
+      c.fillText(Math.round(yo.velocidad * 3.6) + ' km/h', W - 92, H - 26);
+    }
     sesion.efectos = sesion.efectos.filter(function (ef) { return ef.hasta > ahora; });
     sesion.efectos.forEach(function (ef) {
       c.font = '40px system-ui'; c.textAlign = 'center'; c.fillText(ef.texto, ef.x, ef.y);
     });
   }
-  function dibujarAuto(c, x, y, color, emoji, ahora, escala) {
+  // Auto visto desde atrás (rivales y tráfico): carrocería, cristal,
+  // luces traseras y el emoji del jugador sobre el techo.
+  function dibujarAuto3D(c, x, yBase, s, color, emoji, nombre) {
+    var w = 190 * s, h = w * 0.44;
+    if (w < 6) return;
     c.save();
-    c.translate(x, y);
-    c.scale(escala, escala);
-    c.fillStyle = 'rgba(0,0,0,.25)';
-    c.beginPath(); c.ellipse(0, 20, 46, 7, 0, 0, 7); c.fill();
+    c.translate(x, yBase);
+    c.fillStyle = 'rgba(0,0,0,.28)';
+    c.beginPath(); c.ellipse(0, 0, w * 0.52, Math.max(1.5, w * 0.07), 0, 0, 7); c.fill();
+    c.fillStyle = '#161a22';
+    redondeado(c, -w * 0.52, -h * 0.34, w * 0.13, h * 0.34, w * 0.03); c.fill();
+    redondeado(c, w * 0.39, -h * 0.34, w * 0.13, h * 0.34, w * 0.03); c.fill();
     c.fillStyle = color;
-    redondeado(c, -46, -12, 92, 26, 10); c.fill(); // carrocería
-    redondeado(c, -24, -30, 48, 22, 8); c.fill(); // cabina
+    redondeado(c, -w / 2, -h, w, h * 0.80, w * 0.08); c.fill();
     c.fillStyle = '#dff4ff';
-    redondeado(c, -18, -27, 36, 15, 5); c.fill(); // cristal
+    redondeado(c, -w * 0.30, -h * 0.94, w * 0.60, h * 0.36, w * 0.05); c.fill();
+    c.fillStyle = color;
+    redondeado(c, -w * 0.37, -h * 1.02, w * 0.74, h * 0.15, w * 0.05); c.fill();
+    c.fillStyle = '#ff4040';
+    redondeado(c, -w * 0.44, -h * 0.52, w * 0.16, h * 0.13, w * 0.03); c.fill();
+    redondeado(c, w * 0.28, -h * 0.52, w * 0.16, h * 0.13, w * 0.03); c.fill();
+    c.font = Math.max(8, w * 0.17) + 'px system-ui'; c.textAlign = 'center';
+    c.fillText(emoji, 0, -h * 1.06);
+    c.restore();
+    if (nombre && s > 0.22) {
+      c.font = 'bold ' + Math.max(10, 30 * s) + 'px system-ui'; c.textAlign = 'center';
+      c.fillStyle = '#fff';
+      c.fillText(nombre.replace('🤖 ', ''), x, yBase - h * 1.42);
+    }
+  }
+  // Mi auto, desde atrás y grande, con alerón y temblor de velocidad.
+  function dibujarMiAuto3D(c, x, yBase, yo, ahora) {
+    var w = 250, h = w * 0.44;
+    c.save();
+    c.translate(x, yBase);
+    if (yo.velocidad > 2) c.translate(0, Math.sin(ahora / 40) * Math.min(1.6, yo.velocidad / 30));
+    c.fillStyle = 'rgba(0,0,0,.30)';
+    c.beginPath(); c.ellipse(0, 0, w * 0.52, w * 0.07, 0, 0, 7); c.fill();
+    c.fillStyle = '#161a22';
+    redondeado(c, -w * 0.53, -h * 0.36, w * 0.13, h * 0.36, w * 0.03); c.fill();
+    redondeado(c, w * 0.40, -h * 0.36, w * 0.13, h * 0.36, w * 0.03); c.fill();
+    c.fillStyle = yo.color;
+    redondeado(c, -w / 2, -h, w, h * 0.80, w * 0.08); c.fill();
+    c.fillStyle = '#dff4ff';
+    redondeado(c, -w * 0.30, -h * 0.94, w * 0.60, h * 0.36, w * 0.05); c.fill();
+    c.fillStyle = yo.color;
+    redondeado(c, -w * 0.37, -h * 1.02, w * 0.74, h * 0.15, w * 0.05); c.fill();
+    // Alerón trasero
     c.fillStyle = '#20304a';
-    var giro = (ahora / 90) % (Math.PI * 2);
-    [-28, 28].forEach(function (wx) {
-      c.beginPath(); c.arc(wx, 15, 10, 0, 7); c.fill();
-      c.strokeStyle = '#9aa5b1'; c.lineWidth = 2;
-      c.beginPath(); c.moveTo(wx - 7 * Math.cos(giro), 15 - 7 * Math.sin(giro)); c.lineTo(wx + 7 * Math.cos(giro), 15 + 7 * Math.sin(giro)); c.stroke();
-    });
-    c.font = '17px system-ui'; c.textAlign = 'center';
-    c.fillText(emoji, 34, -16);
+    redondeado(c, -w * 0.47, -h * 1.16, w * 0.94, h * 0.09, w * 0.03); c.fill();
+    c.fillRect(-w * 0.30, -h * 1.07, w * 0.05, h * 0.09);
+    c.fillRect(w * 0.25, -h * 1.07, w * 0.05, h * 0.09);
+    c.fillStyle = '#ff4040';
+    redondeado(c, -w * 0.44, -h * 0.52, w * 0.16, h * 0.13, w * 0.03); c.fill();
+    redondeado(c, w * 0.28, -h * 0.52, w * 0.16, h * 0.13, w * 0.03); c.fill();
+    c.font = (w * 0.16) + 'px system-ui'; c.textAlign = 'center';
+    c.fillText(yo.emoji, 0, -h * 1.24);
+    if (ahora < (yo.chocadoHasta || 0)) {
+      c.font = '44px system-ui';
+      c.fillText('💥', 0, -h * 1.55);
+    }
     c.restore();
   }
 
